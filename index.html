@@ -385,7 +385,7 @@ const SPECIMENS = [
 const OBJECTIVES = [
   { mag: 4,   na: 0.10, color: 0xe8c832, ring: '#e8c832', label: '4×/0.10',  len: 40, tipR: 5.0 },
   { mag: 10,  na: 0.25, color: 0x4caf50, ring: '#3f9b46', label: '10×/0.25', len: 42, tipR: 4.6 },
-  { mag: 40,  na: 0.65, color: 3,        ring: '#3e6fd0', label: '40×/0.65', len: 46, tipR: 4.0 },
+  { mag: 40,  na: 0.65, color: 0x3e6fd0, ring: '#3e6fd0', label: '40×/0.65', len: 46, tipR: 4.0 },
   { mag: 100, na: 1.25, color: 0xf2f2f2, ring: '#e9e9e9', label: '100×/1.25 oil', len: 52, tipR: 3.6 },
 ];
 const FN_MM = 20; // 目镜场数 20mm
@@ -498,21 +498,49 @@ const camState = {
   dragging: false, lastX: 0, lastY: 0, autoSpeed: 0.10,
 };
 function initCameraControl() {
+  const activePtrs = new Map();  // 触摸双指缩放
+  let pinchDist = 0;
+  const pinchDistance = () => {
+    const p = [...activePtrs.values()];
+    return Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]);
+  };
   canvasEl.addEventListener('pointerdown', e => {
     if (e.button === 2) return;
+    activePtrs.set(e.pointerId, [e.clientX, e.clientY]);
     // 部件交互优先：命中可操作部件时不启动轨道旋转
     const hit = pickAt(e.clientX, e.clientY);
     if (hit && APP.interactives[hit.object.uuid]) return;
+    if (activePtrs.size === 2) {           // 进入双指捏合，停止旋转
+      camState.dragging = false;
+      pinchDist = pinchDistance();
+      return;
+    }
     camState.dragging = true; camState.lastX = e.clientX; camState.lastY = e.clientY;
     try { canvasEl.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件无活动指针 */ }
   });
   canvasEl.addEventListener('pointermove', e => {
+    if (activePtrs.has(e.pointerId)) activePtrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (activePtrs.size === 2) {           // 捏合缩放
+      const d = pinchDistance();
+      camState.vR += (pinchDist - d) * 0.004;
+      pinchDist = d;
+      return;
+    }
     if (!camState.dragging) return;
     const dx = e.clientX - camState.lastX, dy = e.clientY - camState.lastY;
     camState.lastX = e.clientX; camState.lastY = e.clientY;
     camState.vTheta -= dx * 0.0042; camState.vPhi -= dy * 0.0038;
   });
-  const endDrag = () => { camState.dragging = false; };
+  const endDrag = e => {
+    activePtrs.delete(e && e.pointerId);
+    if (activePtrs.size === 1) {           // 捏合结束回到单指旋转
+      const p = [...activePtrs.values()][0];
+      camState.lastX = p[0]; camState.lastY = p[1];
+      camState.dragging = true;
+    } else if (activePtrs.size === 0) {
+      camState.dragging = false;
+    }
+  };
   canvasEl.addEventListener('pointerup', endDrag);
   canvasEl.addEventListener('pointercancel', endDrag);
   canvasEl.addEventListener('wheel', e => {
@@ -1017,11 +1045,11 @@ function buildBaseAndArm() {
   armTube.scale.z = 0.82;
   armTube.castShadow = true;
   const spine = new THREE.Mesh(roundedBoxGeo(34, 320, 30, 10), MAT.body);
-  spine.position.set(0, 172, -74);
+  spine.position.set(0, 172, -98);
   spine.castShadow = true;
   arm.add(armTube, spine);
   const seam1 = new THREE.Mesh(new THREE.TorusGeometry(19.4, 0.8, 8, 40), MAT.seam);
-  seam1.rotation.y = Math.PI / 2; seam1.scale.z = 0.82; seam1.position.set(0, 180, -74);
+  seam1.rotation.y = Math.PI / 2; seam1.scale.z = 0.82; seam1.position.set(0, 180, -98);
   const seam2 = new THREE.Mesh(new THREE.TorusGeometry(19.4, 0.8, 8, 40), MAT.seam);
   seam2.rotation.y = Math.PI / 2; seam2.scale.z = 0.82; seam2.position.set(0, 120, -88);
   arm.add(seam1, seam2);
@@ -1029,7 +1057,7 @@ function buildBaseAndArm() {
   registerPart('arm', '镜臂', '承载光学系统与调焦机构', arm, { ex: null });
 
   /* 同轴粗/微调焦钮 */
-  const KY = 152, KZ = -70;
+  const KY = 168, KZ = -84;
   knobCoarseGroup = new THREE.Group();
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 26, 20), MAT.chromeDark);
   shaft.rotation.z = Math.PI / 2; shaft.position.x = 6;
@@ -1073,7 +1101,7 @@ function buildBaseAndArm() {
   const pinHub = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 10, 12), MAT.steelDark);
   pinHub.rotation.z = Math.PI / 2;
   pinionGroup.add(pinion, pinHub);
-  pinionGroup.position.set(46, KY, -58);
+  pinionGroup.position.set(44, KY, -84);
   scopeRoot.add(pinionGroup);
   registerPart('pinion', '调焦齿轮', '黄铜齿轴 · 与齿条啮合', pinionGroup, {
     ex: { t0: 0.84, t1: 0.94, dir: new THREE.Vector3(1, 0.12, -0.05), dist: 46 },
@@ -1126,7 +1154,7 @@ function buildHead() {
   const lensGlass = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 2.4, 24), MAT.glass);
   lensGlass.position.y = 6;
   tubeLens.add(lensSleeve, lensGlass);
-  tubeLens.position.set(0, 268, -26);
+  tubeLens.position.set(0, 268, -18);
   scopeRoot.add(tubeLens);
   registerPart('tubeLens', '筒镜透镜', '无限远校正筒镜', tubeLens, {
     ex: { t0: 0.70, t1: 0.80, dir: new THREE.Vector3(0, 1, 0), dist: 150 },
@@ -1199,7 +1227,7 @@ function registerEyepieces() {
     const { wrap, shell, diopter, eyeLens, fieldLens } = parts;
     const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(wrap.quaternion);
     registerPart('eyepiece' + s, '目镜 ' + (s === 'L' ? '左' : '右'), 'WH 10× 广角 · 橡胶眼罩', shell, {
-      anchor: wrap, labelOffset: new THREE.Vector3(0, 20, 0),
+      anchor: shell, labelOffset: new THREE.Vector3(0, 20, 0),
       interactive: { type: 'eyepiece' },
       ex: { t0: 0.76, t1: 0.88, dir, dist: 215 },
     });
@@ -1252,6 +1280,11 @@ function buildNosepiece() {
   noseMount.add(noseGroup);
   scopeRoot.add(noseMount);
 
+  registerPart('nosepiece', '物镜转换器', '四孔转换盘 · 钢珠定位', noseGroup, {
+    anchor: noseGroup, interactive: { type: 'nosepiece' },
+    ex: { t0: 0.90, t1: 1.0, dir: new THREE.Vector3(0, -0.85, 0.52), dist: 70 },
+  });
+
   // 光轴方向（挂载局部系）
   const A_local = new THREE.Vector3(0, -1, 0).applyQuaternion(qM.clone().invert());
   objectiveWraps = [];
@@ -1270,13 +1303,8 @@ function buildNosepiece() {
     registerPart('obj' + i, OBJECTIVES[i].mag + '× 物镜', 'NA ' + OBJECTIVES[i].na.toFixed(2) + ' 平场消色差', wrap, {
       anchor: wrap, labelOffset: new THREE.Vector3(0, -OBJECTIVES[i].len * 0.6, 0),
       interactive: { type: 'objective', index: i },
-      pickable: false, // 由 nosepiece 统一拾取
     });
   }
-  registerPart('nosepiece', '物镜转换器', '四孔转换盘 · 钢珠定位', noseGroup, {
-    anchor: noseGroup, interactive: { type: 'nosepiece' },
-    ex: { t0: 0.90, t1: 1.0, dir: new THREE.Vector3(0, -0.85, 0.52), dist: 70 },
-  });
   registerPart('detent', '定位钢珠', '卡位钢珠与压缩弹簧', detent, {
     ex: { t0: 0.93, t1: 1.0, dir: new THREE.Vector3(0, -1, 0.3), dist: 42 },
   });
@@ -1447,11 +1475,11 @@ function buildCondenser() {
   // 顶部聚光镜片（独立释放）
   const topLens = new THREE.Group();
   const tlGlass = new THREE.Mesh(new THREE.SphereGeometry(14, 26, 16, 0, Math.PI * 2, 0, Math.PI / 2.6), MAT.glass);
-  tlGlass.scale.y = 0.55;
+  tlGlass.scale.y = 0.3;
   const tlSeat = new THREE.Mesh(new THREE.CylinderGeometry(15.5, 15.5, 3.4, 26), MAT.chromeDark);
   tlSeat.position.y = -1.6;
   topLens.add(tlGlass, tlSeat);
-  topLens.position.set(0, 109, 0);
+  topLens.position.set(0, 107, 0);
   scopeRoot.add(topLens);
   registerPart('condenserLens', '聚光镜组', '大孔径顶部聚光镜片', topLens, {
     ex: { t0: 0.78, t1: 0.90, dir: new THREE.Vector3(0, -0.28, 1), dist: 128 },
@@ -1677,8 +1705,18 @@ function buildLabels() {
   layer.addEventListener('pointerenter', e => {}, true);
 }
 const _projV = new THREE.Vector3();
+let _labelKey = '';
 function updateLabels() {
   const layer = document.getElementById('labels');
+  // 脏检查：视角与状态未变化时跳过 DOM 写入
+  const key = [
+    camera.position.x.toFixed(1), camera.position.y.toFixed(1), camera.position.z.toFixed(1),
+    APP.explodeT.toFixed(3), APP.hoverPart || '', APP.labelsOn,
+    innerWidth, innerHeight,
+    noseState.angle.toFixed(2), APP.stageX.toFixed(1), APP.stageY.toFixed(1), focusMM().toFixed(2),
+  ].join('|');
+  if (key === _labelKey) return;
+  _labelKey = key;
   const showAll = APP.explodeT > 0.12;
   for (const [id, { el, entry }] of labelEls) {
     const show = APP.labelsOn && (showAll || LABEL_CORE.includes(id) || id === APP.hoverPart);
@@ -1710,7 +1748,7 @@ function pickAt(clientX, clientY) {
   return hits.length ? hits[0] : null;
 }
 function updateHover(e) {
-  if (APP.eyepieceOpen || dragState.active) return;
+  if (APP.eyepieceOpen || dragState.active || camState.dragging) return;
   const hit = pickAt(e.clientX, e.clientY);
   let partId = null, inter = null;
   if (hit) {
@@ -2065,7 +2103,7 @@ function applyFocusVisual() {
   // UI
   document.getElementById('vCoarse').textContent = APP.focusBase.toFixed(2) + ' mm';
   document.getElementById('vFine').textContent = (APP.focusFine >= 0 ? '+' : '') + APP.focusFine.toFixed(3);
-  document.getElementById('rCoarse').value = Math.round(APP.focusBase / 10 * 1000);
+  document.getElementById('rCoarse').value = Math.round((APP.focusBase - 3.4) / 6.6 * 1000);
   document.getElementById('rFine').value = Math.round(APP.focusFine / 0.2 * 500);
 }
 function applyStageVisual() {
@@ -2127,9 +2165,15 @@ function toggleEyepiece(force) {
   else sfx('click');
 }
 const SCALE_STEPS = [5000, 2000, 1000, 500, 200, 100, 50, 20, 10];
+let _epKey = '';
 function drawEyepiece() {
   if (!APP.eyepieceOpen) return;
   const ctx = epCtx;
+  // 脏检查：参数未变化时跳过重绘
+  const ekey = [APP.magIndex, APP.focusBase, APP.focusFine, APP.diopter, APP.stageX, APP.stageY,
+    APP.iris, APP.specimen, APP.power, APP.brightness, innerWidth].join('|');
+  if (ekey === _epKey) return;
+  _epKey = ekey;
   const W = EP_W;
   const o = OBJECTIVES[APP.magIndex];
   const M = o.mag;
@@ -2278,7 +2322,7 @@ function initOperateInteraction() {
       const fine = t === 'knobFine' || e.shiftKey;
       const step = fine ? dy * 0.0016 : dy * 0.011;
       if (fine) APP.focusFine = clamp(APP.focusFine + step, -0.2, 0.2);
-      else APP.focusBase = clamp(APP.focusBase + step, 0, 10);
+      else APP.focusBase = clamp(APP.focusBase + step, 3.4, 10);
       applyFocusVisual();
     } else if (t === 'stage' || t === 'slide') {
       APP.stageX = clamp(APP.stageX + dx * 0.13, -22, 22);
@@ -2315,6 +2359,9 @@ function initOperateInteraction() {
   };
   canvasEl.addEventListener('pointerup', endDrag);
   canvasEl.addEventListener('pointercancel', endDrag);
+  // 兜底：指针捕获失败时在 window 上结束拖拽（幂等）
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
 }
 
 /* ---------- toast ---------- */
@@ -2350,7 +2397,7 @@ function bindUI() {
   const bindRange = (id, fn) => {
     document.getElementById(id).addEventListener('input', e => fn(parseFloat(e.target.value)));
   };
-  bindRange('rCoarse', v => { APP.focusBase = v / 1000 * 10; applyFocusVisual(); });
+  bindRange('rCoarse', v => { APP.focusBase = 3.4 + v / 1000 * 6.6; applyFocusVisual(); });
   bindRange('rFine', v => { APP.focusFine = v / 500 * 0.2; applyFocusVisual(); });
   bindRange('rStageX', v => { APP.stageX = v / 220 * 22; applyStageVisual(); });
   bindRange('rStageY', v => { APP.stageY = v / 140 * 14; applyStageVisual(); });
@@ -2399,18 +2446,14 @@ function bindUI() {
 
 /* ---------- 键盘控制 ---------- */
 function bindKeyboard() {
-  const nudge = (el, delta, min, max) => {
-    el.value = clamp(parseFloat(el.value) + delta, min, max);
-    el.dispatchEvent(new Event('input'));
-  };
   window.addEventListener('keydown', e => {
     if (e.repeat && ['KeyV', 'KeyT', 'KeyL', 'KeyP', 'KeyG'].includes(e.code)) return;
     const stepC = e.shiftKey ? 0.02 : 0.14;   // 粗调
     const stepF = 0.015;                       // 微调
     let handled = true;
     switch (e.code) {
-      case 'ArrowUp': APP.focusBase = clamp(APP.focusBase + stepC, 0, 10); applyFocusVisual(); break;
-      case 'ArrowDown': APP.focusBase = clamp(APP.focusBase - stepC, 0, 10); applyFocusVisual(); break;
+      case 'ArrowUp': APP.focusBase = clamp(APP.focusBase + stepC, 3.4, 10); applyFocusVisual(); break;
+      case 'ArrowDown': APP.focusBase = clamp(APP.focusBase - stepC, 3.4, 10); applyFocusVisual(); break;
       case 'ArrowRight': APP.focusFine = clamp(APP.focusFine + stepF, -0.2, 0.2); applyFocusVisual(); break;
       case 'ArrowLeft': APP.focusFine = clamp(APP.focusFine - stepF, -0.2, 0.2); applyFocusVisual(); break;
       case 'BracketRight': APP.iris = clamp(APP.iris + 0.08, 0, 1); applyIrisVisual(); break;
@@ -2546,9 +2589,10 @@ function boot() {
     if (h.get('labels') === '0') { APP.labelsOn = false; document.getElementById('btnLabels').classList.remove('on'); }
     if (h.get('mag')) setMag(parseInt(h.get('mag'), 10) || 0, true);
     if (h.get('spec')) setSpecimen(h.get('spec'), true);
-    if (h.get('focus')) { APP.focusBase = clamp(parseFloat(h.get('focus')) || 5, 0, 10); applyFocusVisual(); }
+    if (h.get('focus')) { APP.focusBase = clamp(parseFloat(h.get('focus')) || 5, 3.4, 10); applyFocusVisual(); }
     if (h.get('iris')) { APP.iris = clamp(parseFloat(h.get('iris')) || 0.8, 0, 1); applyIrisVisual(); }
     if (h.get('stage')) { APP.stageX = clamp(parseFloat(h.get('stage')) || 0, -22, 22); applyStageVisual(); }
+    if (h.get('sy')) { APP.stageY = clamp(parseFloat(h.get('sy')) || 0, -14, 14); applyStageVisual(); }
     if (h.get('explode')) setExplode(clamp(parseFloat(h.get('explode')) || 0, 0, 1), 1.2);
     if (h.get('eyepiece') === '1') toggleEyepiece(true);
     if (h.get('snap') === '1') { noseState.angle = noseState.target; noseState.vel = 0; }

@@ -65,8 +65,18 @@ function buildLabels() {
   layer.addEventListener('pointerenter', e => {}, true);
 }
 const _projV = new THREE.Vector3();
+let _labelKey = '';
 function updateLabels() {
   const layer = document.getElementById('labels');
+  // 脏检查：视角与状态未变化时跳过 DOM 写入
+  const key = [
+    camera.position.x.toFixed(1), camera.position.y.toFixed(1), camera.position.z.toFixed(1),
+    APP.explodeT.toFixed(3), APP.hoverPart || '', APP.labelsOn,
+    innerWidth, innerHeight,
+    noseState.angle.toFixed(2), APP.stageX.toFixed(1), APP.stageY.toFixed(1), focusMM().toFixed(2),
+  ].join('|');
+  if (key === _labelKey) return;
+  _labelKey = key;
   const showAll = APP.explodeT > 0.12;
   for (const [id, { el, entry }] of labelEls) {
     const show = APP.labelsOn && (showAll || LABEL_CORE.includes(id) || id === APP.hoverPart);
@@ -98,7 +108,7 @@ function pickAt(clientX, clientY) {
   return hits.length ? hits[0] : null;
 }
 function updateHover(e) {
-  if (APP.eyepieceOpen || dragState.active) return;
+  if (APP.eyepieceOpen || dragState.active || camState.dragging) return;
   const hit = pickAt(e.clientX, e.clientY);
   let partId = null, inter = null;
   if (hit) {

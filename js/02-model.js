@@ -286,11 +286,11 @@ function buildBaseAndArm() {
   armTube.scale.z = 0.82;
   armTube.castShadow = true;
   const spine = new THREE.Mesh(roundedBoxGeo(34, 320, 30, 10), MAT.body);
-  spine.position.set(0, 172, -74);
+  spine.position.set(0, 172, -98);
   spine.castShadow = true;
   arm.add(armTube, spine);
   const seam1 = new THREE.Mesh(new THREE.TorusGeometry(19.4, 0.8, 8, 40), MAT.seam);
-  seam1.rotation.y = Math.PI / 2; seam1.scale.z = 0.82; seam1.position.set(0, 180, -74);
+  seam1.rotation.y = Math.PI / 2; seam1.scale.z = 0.82; seam1.position.set(0, 180, -98);
   const seam2 = new THREE.Mesh(new THREE.TorusGeometry(19.4, 0.8, 8, 40), MAT.seam);
   seam2.rotation.y = Math.PI / 2; seam2.scale.z = 0.82; seam2.position.set(0, 120, -88);
   arm.add(seam1, seam2);
@@ -298,7 +298,7 @@ function buildBaseAndArm() {
   registerPart('arm', '镜臂', '承载光学系统与调焦机构', arm, { ex: null });
 
   /* 同轴粗/微调焦钮 */
-  const KY = 152, KZ = -70;
+  const KY = 168, KZ = -84;
   knobCoarseGroup = new THREE.Group();
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 26, 20), MAT.chromeDark);
   shaft.rotation.z = Math.PI / 2; shaft.position.x = 6;
@@ -342,7 +342,7 @@ function buildBaseAndArm() {
   const pinHub = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 10, 12), MAT.steelDark);
   pinHub.rotation.z = Math.PI / 2;
   pinionGroup.add(pinion, pinHub);
-  pinionGroup.position.set(46, KY, -58);
+  pinionGroup.position.set(44, KY, -84);
   scopeRoot.add(pinionGroup);
   registerPart('pinion', '调焦齿轮', '黄铜齿轴 · 与齿条啮合', pinionGroup, {
     ex: { t0: 0.84, t1: 0.94, dir: new THREE.Vector3(1, 0.12, -0.05), dist: 46 },
@@ -395,7 +395,7 @@ function buildHead() {
   const lensGlass = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 2.4, 24), MAT.glass);
   lensGlass.position.y = 6;
   tubeLens.add(lensSleeve, lensGlass);
-  tubeLens.position.set(0, 268, -26);
+  tubeLens.position.set(0, 268, -18);
   scopeRoot.add(tubeLens);
   registerPart('tubeLens', '筒镜透镜', '无限远校正筒镜', tubeLens, {
     ex: { t0: 0.70, t1: 0.80, dir: new THREE.Vector3(0, 1, 0), dist: 150 },
@@ -468,7 +468,7 @@ function registerEyepieces() {
     const { wrap, shell, diopter, eyeLens, fieldLens } = parts;
     const dir = new THREE.Vector3(0, 1, 0).applyQuaternion(wrap.quaternion);
     registerPart('eyepiece' + s, '目镜 ' + (s === 'L' ? '左' : '右'), 'WH 10× 广角 · 橡胶眼罩', shell, {
-      anchor: wrap, labelOffset: new THREE.Vector3(0, 20, 0),
+      anchor: shell, labelOffset: new THREE.Vector3(0, 20, 0),
       interactive: { type: 'eyepiece' },
       ex: { t0: 0.76, t1: 0.88, dir, dist: 215 },
     });
@@ -521,6 +521,11 @@ function buildNosepiece() {
   noseMount.add(noseGroup);
   scopeRoot.add(noseMount);
 
+  registerPart('nosepiece', '物镜转换器', '四孔转换盘 · 钢珠定位', noseGroup, {
+    anchor: noseGroup, interactive: { type: 'nosepiece' },
+    ex: { t0: 0.90, t1: 1.0, dir: new THREE.Vector3(0, -0.85, 0.52), dist: 70 },
+  });
+
   // 光轴方向（挂载局部系）
   const A_local = new THREE.Vector3(0, -1, 0).applyQuaternion(qM.clone().invert());
   objectiveWraps = [];
@@ -539,13 +544,8 @@ function buildNosepiece() {
     registerPart('obj' + i, OBJECTIVES[i].mag + '× 物镜', 'NA ' + OBJECTIVES[i].na.toFixed(2) + ' 平场消色差', wrap, {
       anchor: wrap, labelOffset: new THREE.Vector3(0, -OBJECTIVES[i].len * 0.6, 0),
       interactive: { type: 'objective', index: i },
-      pickable: false, // 由 nosepiece 统一拾取
     });
   }
-  registerPart('nosepiece', '物镜转换器', '四孔转换盘 · 钢珠定位', noseGroup, {
-    anchor: noseGroup, interactive: { type: 'nosepiece' },
-    ex: { t0: 0.90, t1: 1.0, dir: new THREE.Vector3(0, -0.85, 0.52), dist: 70 },
-  });
   registerPart('detent', '定位钢珠', '卡位钢珠与压缩弹簧', detent, {
     ex: { t0: 0.93, t1: 1.0, dir: new THREE.Vector3(0, -1, 0.3), dist: 42 },
   });
@@ -716,11 +716,11 @@ function buildCondenser() {
   // 顶部聚光镜片（独立释放）
   const topLens = new THREE.Group();
   const tlGlass = new THREE.Mesh(new THREE.SphereGeometry(14, 26, 16, 0, Math.PI * 2, 0, Math.PI / 2.6), MAT.glass);
-  tlGlass.scale.y = 0.55;
+  tlGlass.scale.y = 0.3;
   const tlSeat = new THREE.Mesh(new THREE.CylinderGeometry(15.5, 15.5, 3.4, 26), MAT.chromeDark);
   tlSeat.position.y = -1.6;
   topLens.add(tlGlass, tlSeat);
-  topLens.position.set(0, 109, 0);
+  topLens.position.set(0, 107, 0);
   scopeRoot.add(topLens);
   registerPart('condenserLens', '聚光镜组', '大孔径顶部聚光镜片', topLens, {
     ex: { t0: 0.78, t1: 0.90, dir: new THREE.Vector3(0, -0.28, 1), dist: 128 },

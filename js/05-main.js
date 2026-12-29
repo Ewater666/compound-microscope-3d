@@ -19,7 +19,7 @@ function bindUI() {
   const bindRange = (id, fn) => {
     document.getElementById(id).addEventListener('input', e => fn(parseFloat(e.target.value)));
   };
-  bindRange('rCoarse', v => { APP.focusBase = v / 1000 * 10; applyFocusVisual(); });
+  bindRange('rCoarse', v => { APP.focusBase = 3.4 + v / 1000 * 6.6; applyFocusVisual(); });
   bindRange('rFine', v => { APP.focusFine = v / 500 * 0.2; applyFocusVisual(); });
   bindRange('rStageX', v => { APP.stageX = v / 220 * 22; applyStageVisual(); });
   bindRange('rStageY', v => { APP.stageY = v / 140 * 14; applyStageVisual(); });
@@ -68,18 +68,14 @@ function bindUI() {
 
 /* ---------- 键盘控制 ---------- */
 function bindKeyboard() {
-  const nudge = (el, delta, min, max) => {
-    el.value = clamp(parseFloat(el.value) + delta, min, max);
-    el.dispatchEvent(new Event('input'));
-  };
   window.addEventListener('keydown', e => {
     if (e.repeat && ['KeyV', 'KeyT', 'KeyL', 'KeyP', 'KeyG'].includes(e.code)) return;
     const stepC = e.shiftKey ? 0.02 : 0.14;   // 粗调
     const stepF = 0.015;                       // 微调
     let handled = true;
     switch (e.code) {
-      case 'ArrowUp': APP.focusBase = clamp(APP.focusBase + stepC, 0, 10); applyFocusVisual(); break;
-      case 'ArrowDown': APP.focusBase = clamp(APP.focusBase - stepC, 0, 10); applyFocusVisual(); break;
+      case 'ArrowUp': APP.focusBase = clamp(APP.focusBase + stepC, 3.4, 10); applyFocusVisual(); break;
+      case 'ArrowDown': APP.focusBase = clamp(APP.focusBase - stepC, 3.4, 10); applyFocusVisual(); break;
       case 'ArrowRight': APP.focusFine = clamp(APP.focusFine + stepF, -0.2, 0.2); applyFocusVisual(); break;
       case 'ArrowLeft': APP.focusFine = clamp(APP.focusFine - stepF, -0.2, 0.2); applyFocusVisual(); break;
       case 'BracketRight': APP.iris = clamp(APP.iris + 0.08, 0, 1); applyIrisVisual(); break;
@@ -215,9 +211,10 @@ function boot() {
     if (h.get('labels') === '0') { APP.labelsOn = false; document.getElementById('btnLabels').classList.remove('on'); }
     if (h.get('mag')) setMag(parseInt(h.get('mag'), 10) || 0, true);
     if (h.get('spec')) setSpecimen(h.get('spec'), true);
-    if (h.get('focus')) { APP.focusBase = clamp(parseFloat(h.get('focus')) || 5, 0, 10); applyFocusVisual(); }
+    if (h.get('focus')) { APP.focusBase = clamp(parseFloat(h.get('focus')) || 5, 3.4, 10); applyFocusVisual(); }
     if (h.get('iris')) { APP.iris = clamp(parseFloat(h.get('iris')) || 0.8, 0, 1); applyIrisVisual(); }
     if (h.get('stage')) { APP.stageX = clamp(parseFloat(h.get('stage')) || 0, -22, 22); applyStageVisual(); }
+    if (h.get('sy')) { APP.stageY = clamp(parseFloat(h.get('sy')) || 0, -14, 14); applyStageVisual(); }
     if (h.get('explode')) setExplode(clamp(parseFloat(h.get('explode')) || 0, 0, 1), 1.2);
     if (h.get('eyepiece') === '1') toggleEyepiece(true);
     if (h.get('snap') === '1') { noseState.angle = noseState.target; noseState.vel = 0; }

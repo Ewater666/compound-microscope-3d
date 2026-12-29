@@ -273,7 +273,7 @@ function applyFocusVisual() {
   // UI
   document.getElementById('vCoarse').textContent = APP.focusBase.toFixed(2) + ' mm';
   document.getElementById('vFine').textContent = (APP.focusFine >= 0 ? '+' : '') + APP.focusFine.toFixed(3);
-  document.getElementById('rCoarse').value = Math.round(APP.focusBase / 10 * 1000);
+  document.getElementById('rCoarse').value = Math.round((APP.focusBase - 3.4) / 6.6 * 1000);
   document.getElementById('rFine').value = Math.round(APP.focusFine / 0.2 * 500);
 }
 function applyStageVisual() {
@@ -335,9 +335,15 @@ function toggleEyepiece(force) {
   else sfx('click');
 }
 const SCALE_STEPS = [5000, 2000, 1000, 500, 200, 100, 50, 20, 10];
+let _epKey = '';
 function drawEyepiece() {
   if (!APP.eyepieceOpen) return;
   const ctx = epCtx;
+  // 脏检查：参数未变化时跳过重绘
+  const ekey = [APP.magIndex, APP.focusBase, APP.focusFine, APP.diopter, APP.stageX, APP.stageY,
+    APP.iris, APP.specimen, APP.power, APP.brightness, innerWidth].join('|');
+  if (ekey === _epKey) return;
+  _epKey = ekey;
   const W = EP_W;
   const o = OBJECTIVES[APP.magIndex];
   const M = o.mag;
@@ -486,7 +492,7 @@ function initOperateInteraction() {
       const fine = t === 'knobFine' || e.shiftKey;
       const step = fine ? dy * 0.0016 : dy * 0.011;
       if (fine) APP.focusFine = clamp(APP.focusFine + step, -0.2, 0.2);
-      else APP.focusBase = clamp(APP.focusBase + step, 0, 10);
+      else APP.focusBase = clamp(APP.focusBase + step, 3.4, 10);
       applyFocusVisual();
     } else if (t === 'stage' || t === 'slide') {
       APP.stageX = clamp(APP.stageX + dx * 0.13, -22, 22);
@@ -523,6 +529,9 @@ function initOperateInteraction() {
   };
   canvasEl.addEventListener('pointerup', endDrag);
   canvasEl.addEventListener('pointercancel', endDrag);
+  // 兜底：指针捕获失败时在 window 上结束拖拽（幂等）
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
 }
 
 /* ---------- toast ---------- */

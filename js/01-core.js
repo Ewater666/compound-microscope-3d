@@ -35,7 +35,7 @@ const SPECIMENS = [
 const OBJECTIVES = [
   { mag: 4,   na: 0.10, color: 0xe8c832, ring: '#e8c832', label: '4×/0.10',  len: 40, tipR: 5.0 },
   { mag: 10,  na: 0.25, color: 0x4caf50, ring: '#3f9b46', label: '10×/0.25', len: 42, tipR: 4.6 },
-  { mag: 40,  na: 0.65, color: 3,        ring: '#3e6fd0', label: '40×/0.65', len: 46, tipR: 4.0 },
+  { mag: 40,  na: 0.65, color: 0x3e6fd0, ring: '#3e6fd0', label: '40×/0.65', len: 46, tipR: 4.0 },
   { mag: 100, na: 1.25, color: 0xf2f2f2, ring: '#e9e9e9', label: '100×/1.25 oil', len: 52, tipR: 3.6 },
 ];
 const FN_MM = 20; // 目镜场数 20mm
@@ -148,21 +148,49 @@ const camState = {
   dragging: false, lastX: 0, lastY: 0, autoSpeed: 0.10,
 };
 function initCameraControl() {
+  const activePtrs = new Map();  // 触摸双指缩放
+  let pinchDist = 0;
+  const pinchDistance = () => {
+    const p = [...activePtrs.values()];
+    return Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]);
+  };
   canvasEl.addEventListener('pointerdown', e => {
     if (e.button === 2) return;
+    activePtrs.set(e.pointerId, [e.clientX, e.clientY]);
     // 部件交互优先：命中可操作部件时不启动轨道旋转
     const hit = pickAt(e.clientX, e.clientY);
     if (hit && APP.interactives[hit.object.uuid]) return;
+    if (activePtrs.size === 2) {           // 进入双指捏合，停止旋转
+      camState.dragging = false;
+      pinchDist = pinchDistance();
+      return;
+    }
     camState.dragging = true; camState.lastX = e.clientX; camState.lastY = e.clientY;
     try { canvasEl.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件无活动指针 */ }
   });
   canvasEl.addEventListener('pointermove', e => {
+    if (activePtrs.has(e.pointerId)) activePtrs.set(e.pointerId, [e.clientX, e.clientY]);
+    if (activePtrs.size === 2) {           // 捏合缩放
+      const d = pinchDistance();
+      camState.vR += (pinchDist - d) * 0.004;
+      pinchDist = d;
+      return;
+    }
     if (!camState.dragging) return;
     const dx = e.clientX - camState.lastX, dy = e.clientY - camState.lastY;
     camState.lastX = e.clientX; camState.lastY = e.clientY;
     camState.vTheta -= dx * 0.0042; camState.vPhi -= dy * 0.0038;
   });
-  const endDrag = () => { camState.dragging = false; };
+  const endDrag = e => {
+    activePtrs.delete(e && e.pointerId);
+    if (activePtrs.size === 1) {           // 捏合结束回到单指旋转
+      const p = [...activePtrs.values()][0];
+      camState.lastX = p[0]; camState.lastY = p[1];
+      camState.dragging = true;
+    } else if (activePtrs.size === 0) {
+      camState.dragging = false;
+    }
+  };
   canvasEl.addEventListener('pointerup', endDrag);
   canvasEl.addEventListener('pointercancel', endDrag);
   canvasEl.addEventListener('wheel', e => {
