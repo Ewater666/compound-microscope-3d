@@ -4,6 +4,11 @@
 
 **在线体验：<https://ewater666.github.io/compound-microscope-3d/>**
 
+![组装完成的工作模式](screenshots/assembled-dark.png)
+![爆炸拆解视图](screenshots/exploded.png)
+![目镜观察视图 · 洋葱表皮 10×](screenshots/eyepiece-view.png)
+![浅色摄影棚主题](screenshots/light-theme.png)
+
 ## 功能
 
 ### 拆解
