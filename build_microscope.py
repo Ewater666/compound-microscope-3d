@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""内联 three.min.js 与 js/*.js，产出单文件离线 dist/index.html"""
+"""内联 three.min.js 与 js/*.js，产出单文件离线 index.html（根目录，Pages 直接服务）"""
 import os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(HERE, "index.html")
+SRC = os.path.join(HERE, "src", "index.template.html")
 THREE = os.path.join(HERE, "three.min.js")
-OUT = os.path.join(HERE, "dist", "index.html")
+OUT = os.path.join(HERE, "index.html")
+OUT_DIST = os.path.join(HERE, "dist", "index.html")
 JS_ORDER = ["01-core.js", "02-model.js", "03-explode.js", "04-operate.js", "05-main.js"]
 
 
@@ -35,6 +36,9 @@ def main():
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
+        f.write(html)
+    os.makedirs(os.path.dirname(OUT_DIST), exist_ok=True)
+    with open(OUT_DIST, "w", encoding="utf-8") as f:
         f.write(html)
 
     ext = re.findall(r'<script[^>]+src=["\'](https?:|//)', html)
