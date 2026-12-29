@@ -464,7 +464,7 @@ function initOperateInteraction() {
     dragState.lastX = e.clientX; dragState.lastY = e.clientY;
     dragState.moved = false;
     dragState.data.acc = 0;
-    canvasEl.setPointerCapture(e.pointerId);
+    try { canvasEl.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件无活动指针 */ }
     if (inter.type === 'nosepiece' || inter.type === 'objective') {
       noseState.dragging = true; noseState.holdVel = 0;
     }

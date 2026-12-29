@@ -439,7 +439,7 @@ function buildEyepieceAssembly(side) {
   const dMark = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 10.5), MAT.chrome);
   dMark.position.set(0, 0, 6.5);
   diopter.add(dRing, dMark);
-  diopter.position.y = -7;
+  diopter.position.y = 3;
 
   holder.add(shell, diopter);
 

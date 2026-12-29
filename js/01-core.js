@@ -154,7 +154,7 @@ function initCameraControl() {
     const hit = pickAt(e.clientX, e.clientY);
     if (hit && APP.interactives[hit.object.uuid]) return;
     camState.dragging = true; camState.lastX = e.clientX; camState.lastY = e.clientY;
-    canvasEl.setPointerCapture(e.pointerId);
+    try { canvasEl.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件无活动指针 */ }
   });
   canvasEl.addEventListener('pointermove', e => {
     if (!camState.dragging) return;

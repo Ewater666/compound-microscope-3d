@@ -504,7 +504,7 @@ function initCameraControl() {
     const hit = pickAt(e.clientX, e.clientY);
     if (hit && APP.interactives[hit.object.uuid]) return;
     camState.dragging = true; camState.lastX = e.clientX; camState.lastY = e.clientY;
-    canvasEl.setPointerCapture(e.pointerId);
+    try { canvasEl.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件无活动指针 */ }
   });
   canvasEl.addEventListener('pointermove', e => {
     if (!camState.dragging) return;
@@ -1170,7 +1170,7 @@ function buildEyepieceAssembly(side) {
   const dMark = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.6, 10.5), MAT.chrome);
   dMark.position.set(0, 0, 6.5);
   diopter.add(dRing, dMark);
-  diopter.position.y = -7;
+  diopter.position.y = 3;
 
   holder.add(shell, diopter);
 
@@ -2256,7 +2256,7 @@ function initOperateInteraction() {
     dragState.lastX = e.clientX; dragState.lastY = e.clientY;
     dragState.moved = false;
     dragState.data.acc = 0;
-    canvasEl.setPointerCapture(e.pointerId);
+    try { canvasEl.setPointerCapture(e.pointerId); } catch (err) { /* 合成事件无活动指针 */ }
     if (inter.type === 'nosepiece' || inter.type === 'objective') {
       noseState.dragging = true; noseState.holdVel = 0;
     }
@@ -2472,7 +2472,7 @@ async function runDemo() {
     setSpecimen('onion', true);
     setMag(1); await wait(1500); if (!alive()) return;
     toggleEyepiece(true); await wait(900); if (!alive()) return;
-    APP.focusBase = 6.3; applyFocusVisual(); await wait(1100); if (!alive()) return;
+    APP.focusBase = 5.9; applyFocusVisual(); await wait(1100); if (!alive()) return;
     APP.focusBase = 5; APP.focusFine = 0; applyFocusVisual(); await wait(1000); if (!alive()) return;
     APP.iris = 0.22; applyIrisVisual(); await wait(1200); if (!alive()) return;
     APP.iris = 0.85; applyIrisVisual(); await wait(800); if (!alive()) return;
@@ -2552,6 +2552,80 @@ function boot() {
     if (h.get('explode')) setExplode(clamp(parseFloat(h.get('explode')) || 0, 0, 1), 1.2);
     if (h.get('eyepiece') === '1') toggleEyepiece(true);
     if (h.get('snap') === '1') { noseState.angle = noseState.target; noseState.vel = 0; }
+    if (h.get('autotest')) {
+      // 页面内合成指针事件：验证 拾取→拖拽→状态→UI 全链路
+      (() => {
+        camera.position.setFromSpherical(camState.sph).add(camState.target);
+        camera.lookAt(camState.target);
+        camera.updateMatrixWorld(true);
+        camera.updateProjectionMatrix();
+        const log = [];
+        const fire = (type, x, y) => canvasEl.dispatchEvent(new PointerEvent(type, {
+          bubbles: true, cancelable: true, clientX: x, clientY: y,
+          pointerId: 7, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true,
+        }));
+        const proj = v3 => { const p = v3.clone().project(camera); return [(p.x * 0.5 + 0.5) * innerWidth, (-p.y * 0.5 + 0.5) * innerHeight]; };
+        const W = new THREE.Vector3();
+        const drag = (from, dx, dy, steps = 6) => {
+          fire('pointerdown', from[0], from[1]);
+          for (let i = 1; i <= steps; i++) fire('pointermove', from[0] + dx * i / steps, from[1] + dy * i / steps);
+          fire('pointerup', from[0] + dx, from[1] + dy);
+        };
+        try {
+          // 1) 拖拽转换器（水平）
+          const np = noseGroup.getWorldPosition(W).add(new THREE.Vector3(22, -6, 18));
+          const a0 = noseState.angle;
+          drag(proj(np), 130, 0);
+          log.push('nose drag: angle ' + a0.toFixed(2) + '->' + noseState.angle.toFixed(2) + ' target=' + noseState.target.toFixed(2) + ' mag=' + APP.magIndex);
+          // 2) 拖拽粗调钮（垂直）
+          const kp = knobCoarseGroup.getWorldPosition(W).add(new THREE.Vector3(26, 0, 0));
+          const f0 = APP.focusBase;
+          drag(proj(kp), 0, 150);
+          log.push('focus drag: ' + f0.toFixed(2) + '->' + APP.focusBase.toFixed(2));
+          // 3) 拖拽载物台
+          const sp = stageAssembly.getWorldPosition(W).add(new THREE.Vector3(-50, 6, 20));
+          const s0 = [APP.stageX, APP.stageY];
+          drag(proj(sp), 90, -60);
+          log.push('stage drag: [' + s0 + '] -> [' + APP.stageX.toFixed(1) + ',' + APP.stageY.toFixed(1) + ']');
+          // 4) 拖拽光阑杆（水平左）
+          const ip = irisGroup.getWorldPosition(W).add(new THREE.Vector3(24, 0, 0));
+          const i0 = APP.iris;
+          drag(proj(ip), -110, 0);
+          log.push('iris drag: ' + i0.toFixed(2) + '->' + APP.iris.toFixed(2));
+          // 5) 拖拽屈光度环（取环面朝向相机的侧表面点）
+          const dg = APP.parts.diopterR.group;
+          const dCenter = dg.getWorldPosition(new THREE.Vector3());
+          const dAxis = new THREE.Vector3(0, 1, 0).applyQuaternion(dg.getWorldQuaternion(new THREE.Quaternion()));
+          const dToCam = camera.position.clone().sub(dCenter);
+          const dPerp = dToCam.clone().sub(dAxis.clone().multiplyScalar(dToCam.dot(dAxis))).normalize();
+          const dp = dCenter.clone().add(dPerp.multiplyScalar(14.0));
+          const d0 = APP.diopter;
+          const dpc = proj(dp);
+          const dhit = pickAt(dpc[0], dpc[1]);
+          log.push('diopter probe hit: ' + (dhit ? (APP.interactives[dhit.object.uuid] ? APP.interactives[dhit.object.uuid].type : dhit.object.userData.partId || dhit.object.type) : 'NONE') + ' screen=' + dpc.map(v => v.toFixed(0)).join(','));
+          drag(dpc, 0, 70);
+          log.push('diopter drag: ' + d0.toFixed(2) + '->' + APP.diopter.toFixed(2));
+          // 6) 键盘：标本 3、光阑 ]、微调 →
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit3', bubbles: true }));
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'BracketRight', bubbles: true }));
+          window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight', bubbles: true }));
+          log.push('keys: spec=' + APP.specimen + ' iris=' + APP.iris.toFixed(2) + ' fine=' + APP.focusFine.toFixed(3));
+          // 7) 点击右目镜 → 打开目镜视图
+          const ep = APP.parts.eyepieceR.group.getWorldPosition(W).add(new THREE.Vector3(0, 16, 0));
+          const pc = proj(ep);
+          fire('pointerdown', pc[0], pc[1]);
+          fire('pointerup', pc[0], pc[1]);
+          log.push('eyepiece open=' + APP.eyepieceOpen);
+        } catch (err) {
+          log.push('AUTOTEST ERROR: ' + err.message);
+        }
+        const d = document.createElement('div');
+        d.id = 'probeOut2';
+        d.textContent = log.join(' || ');
+        d.style.cssText = 'position:fixed;top:0;left:0;z-index:9999;background:#020;color:#fff;font-size:12px;padding:4px;max-width:90vw;';
+        document.body.appendChild(d);
+      })();
+    }
     if (h.get('dist') || h.get('phi') || h.get('theta')) {
       if (h.get('dist')) camState.sph.radius = parseFloat(h.get('dist'));
       if (h.get('phi')) camState.sph.phi = parseFloat(h.get('phi'));
