@@ -920,8 +920,15 @@ function highlightPart(partId, on) {
     if (on) {
       if (!_origMatStore.has(o)) {
         const m = o.material.clone();
-        m.emissive = new THREE.Color(0x2fb59f);
-        m.emissiveIntensity = 0.35;
+        // 仅对支持 emissive 的材质（Lambert/Phong/Standard/Physical/Toon）加自发光；
+        // MeshBasicMaterial 等的着色器没有 emissive uniform，写入会让 three 的
+        // refreshUniformsCommon 每帧抛 TypeError（r.emissive 存在但 uniform 缺失）
+        if (m.emissive && m.emissive.isColor) {
+          m.emissive = new THREE.Color(0x2fb59f);
+          if (m.emissiveIntensity !== undefined) m.emissiveIntensity = 0.35;
+        } else if (m.color && m.color.isColor) {
+          m.color = m.color.clone().lerp(new THREE.Color(0x2fb59f), 0.4);
+        }
         _origMatStore.set(o, o.material);
         o.userData._hl = m;
       }
@@ -2551,7 +2558,8 @@ function animateLoop() {
 window.addEventListener('error', e => {
   const d = document.createElement('div');
   d.id = 'bootError';
-  d.textContent = 'Uncaught: ' + e.message + ' @line ' + (e.lineno || '?');
+  const st = (e.error && e.error.stack ? e.error.stack.split('\n').slice(0, 4).join(' | ') : '');
+  d.textContent = 'Uncaught: ' + e.message + ' @line ' + (e.lineno || '?') + ' ' + st;
   d.style.cssText = 'position:fixed;top:0;left:0;z-index:9999;background:#a00;color:#fff;font-size:11px;padding:4px;max-width:60vw;';
   document.body.appendChild(d);
 });
@@ -2615,7 +2623,40 @@ function boot() {
           for (let i = 1; i <= steps; i++) fire('pointermove', from[0] + dx * i / steps, from[1] + dy * i / steps);
           fire('pointerup', from[0] + dx, from[1] + dy);
         };
+        const flushLog = () => {
+          const d = document.createElement('div');
+          d.id = 'probeOut2';
+          d.textContent = log.join(' || ');
+          d.style.cssText = 'position:fixed;top:0;left:0;z-index:9999;background:#020;color:#fff;font-size:12px;padding:4px;max-width:90vw;';
+          document.body.appendChild(d);
+        };
         try {
+          log.push('step0 ready');
+          if (h.get('at') === 'base') {
+            // 底座专项：悬停扫过 → 单击 → 拖拽（轨道）
+            const desc = p => { const hit2 = pickAt(p[0], p[1]); return hit2 ? (APP.interactives[hit2.object.uuid] ? APP.interactives[hit2.object.uuid].type : hit2.object.userData.partId) : 'NONE'; };
+            const bp = new THREE.Vector3(-40, 34, 80);
+            const p1 = proj(bp);
+            console.log('[BT] projected');
+            log.push('base probe hit: ' + desc(p1) + ' screen=' + p1.map(v => v.toFixed(0)).join(','));
+            console.log('[BT] probe logged');
+            for (let i = 0; i < 5; i++) fire('pointermove', p1[0] + i * 10, p1[1] + i * 4);   // 悬停扫过
+            console.log('[BT] hover sweep done');
+            log.push('hover done, hoverPart=' + (APP.hoverPart || 'null'));
+            log.push('step3 hover ok');
+            fire('pointerdown', p1[0], p1[1]);
+            console.log('[BT] down done');
+            fire('pointerup', p1[0], p1[1]);                                                   // 单击
+            console.log('[BT] up done');
+            log.push('click done');
+            log.push('step4 click ok');
+            console.log('[BT] drag start');
+            drag(p1, 120, 40);                                                                  // 拖拽=轨道旋转
+            console.log('[BT] drag done');
+            log.push('orbit drag done, dragging=' + camState.dragging + ' theta=' + camState.sph.theta.toFixed(2));
+            flushLog();   // 跳过后续部件测试（先输出日志再返回）
+            return;
+          }
           // 1) 拖拽转换器（水平）
           const np = noseGroup.getWorldPosition(W).add(new THREE.Vector3(22, -6, 18));
           const a0 = noseState.angle;
@@ -2663,11 +2704,7 @@ function boot() {
         } catch (err) {
           log.push('AUTOTEST ERROR: ' + err.message);
         }
-        const d = document.createElement('div');
-        d.id = 'probeOut2';
-        d.textContent = log.join(' || ');
-        d.style.cssText = 'position:fixed;top:0;left:0;z-index:9999;background:#020;color:#fff;font-size:12px;padding:4px;max-width:90vw;';
-        document.body.appendChild(d);
+        flushLog();
       })();
     }
     if (h.get('dist') || h.get('phi') || h.get('theta')) {

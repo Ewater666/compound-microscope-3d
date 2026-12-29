@@ -161,8 +161,15 @@ function highlightPart(partId, on) {
     if (on) {
       if (!_origMatStore.has(o)) {
         const m = o.material.clone();
-        m.emissive = new THREE.Color(0x2fb59f);
-        m.emissiveIntensity = 0.35;
+        // 仅对支持 emissive 的材质（Lambert/Phong/Standard/Physical/Toon）加自发光；
+        // MeshBasicMaterial 等的着色器没有 emissive uniform，写入会让 three 的
+        // refreshUniformsCommon 每帧抛 TypeError（r.emissive 存在但 uniform 缺失）
+        if (m.emissive && m.emissive.isColor) {
+          m.emissive = new THREE.Color(0x2fb59f);
+          if (m.emissiveIntensity !== undefined) m.emissiveIntensity = 0.35;
+        } else if (m.color && m.color.isColor) {
+          m.color = m.color.clone().lerp(new THREE.Color(0x2fb59f), 0.4);
+        }
         _origMatStore.set(o, o.material);
         o.userData._hl = m;
       }
