@@ -1,0 +1,257 @@
+/* ============================================================
+ * 05-main.js — UI 绑定 / 键盘 / 自动演示 / 主循环 / 启动
+ * ============================================================ */
+
+/* ---------- 标本切换 ---------- */
+function setSpecimen(id, silent = false) {
+  APP.specimen = id;
+  document.querySelectorAll('#specChips .chip').forEach(c => c.classList.toggle('on', c.dataset.s === id));
+  updateSlideTexture();
+  if (!silent) sfx('tick');
+}
+
+/* ---------- UI 绑定 ---------- */
+function bindUI() {
+  // 物镜分段按钮
+  document.querySelectorAll('#objSeg button').forEach(b => {
+    b.addEventListener('click', () => setMag(parseInt(b.dataset.i)));
+  });
+  const bindRange = (id, fn) => {
+    document.getElementById(id).addEventListener('input', e => fn(parseFloat(e.target.value)));
+  };
+  bindRange('rCoarse', v => { APP.focusBase = v / 1000 * 10; applyFocusVisual(); });
+  bindRange('rFine', v => { APP.focusFine = v / 500 * 0.2; applyFocusVisual(); });
+  bindRange('rStageX', v => { APP.stageX = v / 220 * 22; applyStageVisual(); });
+  bindRange('rStageY', v => { APP.stageY = v / 140 * 14; applyStageVisual(); });
+  bindRange('rIris', v => { APP.iris = v / 1000; applyIrisVisual(); });
+  bindRange('rDiopter', v => { APP.diopter = v / 500 * 0.5; applyDiopterVisual(); });
+  bindRange('rBright', v => { APP.brightness = v / 1000; applyIllumVisual(); });
+
+  document.getElementById('swPower').addEventListener('click', togglePower);
+  document.querySelectorAll('#specChips .chip').forEach(c => {
+    c.addEventListener('click', () => setSpecimen(c.dataset.s));
+  });
+
+  // 顶栏
+  document.getElementById('btnTheme').addEventListener('click', () => {
+    applyTheme(APP.theme === 'dark' ? 'light' : 'dark');
+    sfx('click');
+  });
+  document.getElementById('btnLabels').addEventListener('click', e => {
+    APP.labelsOn = !APP.labelsOn;
+    e.currentTarget.classList.toggle('on', APP.labelsOn);
+    sfx('click');
+  });
+  document.getElementById('btnSound').addEventListener('click', e => {
+    APP.soundOn = !APP.soundOn;
+    e.currentTarget.textContent = APP.soundOn ? '🔊' : '🔇';
+    e.currentTarget.classList.toggle('on', APP.soundOn);
+  });
+  document.getElementById('btnSpin').addEventListener('click', e => {
+    APP.spinning = !APP.spinning;
+    e.currentTarget.textContent = APP.spinning ? '⏸' : '▶';
+    e.currentTarget.classList.toggle('on', APP.spinning);
+    sfx('click');
+  });
+  document.getElementById('btnHelp').addEventListener('click', () => {
+    document.getElementById('help').hidden = false;
+    sfx('click');
+  });
+  document.getElementById('helpClose').addEventListener('click', () => {
+    document.getElementById('help').hidden = true;
+  });
+  document.getElementById('help').addEventListener('click', e => {
+    if (e.target.id === 'help') e.currentTarget.hidden = true;
+  });
+  document.getElementById('btnDemo').addEventListener('click', () => runDemo());
+}
+
+/* ---------- 键盘控制 ---------- */
+function bindKeyboard() {
+  const nudge = (el, delta, min, max) => {
+    el.value = clamp(parseFloat(el.value) + delta, min, max);
+    el.dispatchEvent(new Event('input'));
+  };
+  window.addEventListener('keydown', e => {
+    if (e.repeat && ['KeyV', 'KeyT', 'KeyL', 'KeyP', 'KeyG'].includes(e.code)) return;
+    const stepC = e.shiftKey ? 0.02 : 0.14;   // 粗调
+    const stepF = 0.015;                       // 微调
+    let handled = true;
+    switch (e.code) {
+      case 'ArrowUp': APP.focusBase = clamp(APP.focusBase + stepC, 0, 10); applyFocusVisual(); break;
+      case 'ArrowDown': APP.focusBase = clamp(APP.focusBase - stepC, 0, 10); applyFocusVisual(); break;
+      case 'ArrowRight': APP.focusFine = clamp(APP.focusFine + stepF, -0.2, 0.2); applyFocusVisual(); break;
+      case 'ArrowLeft': APP.focusFine = clamp(APP.focusFine - stepF, -0.2, 0.2); applyFocusVisual(); break;
+      case 'BracketRight': APP.iris = clamp(APP.iris + 0.08, 0, 1); applyIrisVisual(); break;
+      case 'BracketLeft': APP.iris = clamp(APP.iris - 0.08, 0, 1); applyIrisVisual(); break;
+      case 'Digit1': setSpecimen('onion'); break;
+      case 'Digit2': setSpecimen('oral'); break;
+      case 'Digit3': setSpecimen('spirogyra'); break;
+      case 'Digit4': setSpecimen('yeast'); break;
+      case 'KeyV': case 'KeyE': toggleEyepiece(); break;
+      case 'KeyW': APP.stageY = clamp(APP.stageY - 1, -14, 14); applyStageVisual(); break;
+      case 'KeyS': APP.stageY = clamp(APP.stageY + 1, -14, 14); applyStageVisual(); break;
+      case 'KeyA': APP.stageX = clamp(APP.stageX - 1, -22, 22); applyStageVisual(); break;
+      case 'KeyD': APP.stageX = clamp(APP.stageX + 1, -22, 22); applyStageVisual(); break;
+      case 'KeyP': togglePower(); break;
+      case 'Minus': APP.brightness = clamp(APP.brightness - 0.08, 0.1, 1); applyIllumVisual(); break;
+      case 'Equal': APP.brightness = clamp(APP.brightness + 0.08, 0.1, 1); applyIllumVisual(); break;
+      case 'Space': APP.spinning = !APP.spinning;
+        document.getElementById('btnSpin').textContent = APP.spinning ? '⏸' : '▶';
+        document.getElementById('btnSpin').classList.toggle('on', APP.spinning); break;
+      case 'KeyG': runDemo(); break;
+      case 'KeyT': applyTheme(APP.theme === 'dark' ? 'light' : 'dark'); sfx('click'); break;
+      case 'KeyL': APP.labelsOn = !APP.labelsOn;
+        document.getElementById('btnLabels').classList.toggle('on', APP.labelsOn); break;
+      case 'KeyM': APP.soundOn = !APP.soundOn;
+        document.getElementById('btnSound').textContent = APP.soundOn ? '🔊' : '🔇';
+        document.getElementById('btnSound').classList.toggle('on', APP.soundOn); break;
+      case 'Escape':
+        if (APP.eyepieceOpen) toggleEyepiece(false);
+        else document.getElementById('help').hidden = true;
+        break;
+      case 'Digit0': setExplode(0); break;
+      case 'Digit9': setExplode(1); break;
+      default: handled = false;
+    }
+    if (handled) e.preventDefault();
+  });
+}
+
+/* ---------- 自动演示 ---------- */
+let demoToken = 0;
+async function runDemo() {
+  const btn = document.getElementById('btnDemo');
+  if (APP.demoRunning) {
+    APP.demoRunning = false; demoToken++;
+    btn.textContent = '▶ 自动演示'; btn.classList.remove('on');
+    toast('演示已停止');
+    return;
+  }
+  APP.demoRunning = true;
+  const my = ++demoToken;
+  btn.textContent = '■ 停止演示'; btn.classList.add('on');
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  const alive = () => APP.demoRunning && my === demoToken;
+  toast('自动演示 · 开始');
+  try {
+    setExplode(0, 1.8); await wait(2000); if (!alive()) return;
+    APP.power = true; document.getElementById('swPower').classList.add('on');
+    APP.brightness = 0.85; applyIllumVisual();
+    setSpecimen('onion', true);
+    setMag(1); await wait(1500); if (!alive()) return;
+    toggleEyepiece(true); await wait(900); if (!alive()) return;
+    APP.focusBase = 6.3; applyFocusVisual(); await wait(1100); if (!alive()) return;
+    APP.focusBase = 5; APP.focusFine = 0; applyFocusVisual(); await wait(1000); if (!alive()) return;
+    APP.iris = 0.22; applyIrisVisual(); await wait(1200); if (!alive()) return;
+    APP.iris = 0.85; applyIrisVisual(); await wait(800); if (!alive()) return;
+    APP.stageX = 9; applyStageVisual(); await wait(450);
+    APP.stageY = 6; applyStageVisual(); await wait(450);
+    APP.stageX = -8; applyStageVisual(); await wait(450);
+    APP.stageX = 0; APP.stageY = 0; applyStageVisual(); await wait(500); if (!alive()) return;
+    setSpecimen('spirogyra'); await wait(800); if (!alive()) return;
+    setMag(2); await wait(1400); if (!alive()) return;
+    setMag(0); await wait(1100); if (!alive()) return;
+    toggleEyepiece(false); await wait(500); if (!alive()) return;
+    setExplode(1, 3.4); await wait(4400); if (!alive()) return;
+    setExplode(0, 2.6); await wait(2900); if (!alive()) return;
+    toast('自动演示结束');
+  } finally {
+    APP.demoRunning = false;
+    btn.textContent = '▶ 自动演示'; btn.classList.remove('on');
+  }
+}
+
+/* ---------- 主循环 ---------- */
+function animateLoop() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  updateCamera(dt);
+  updateExplodeAnim();
+  updateNosepiece(dt);
+  updateLabels();
+  drawEyepiece();
+  renderer.render(scene, camera);
+}
+
+/* ---------- 启动 ---------- */
+window.addEventListener('error', e => {
+  const d = document.createElement('div');
+  d.id = 'bootError';
+  d.textContent = 'Uncaught: ' + e.message + ' @line ' + (e.lineno || '?');
+  d.style.cssText = 'position:fixed;top:0;left:0;z-index:9999;background:#a00;color:#fff;font-size:11px;padding:4px;max-width:60vw;';
+  document.body.appendChild(d);
+});
+function boot() {
+  initTextures();
+  initMaterials();
+  initRenderer();
+  initEnvironments();
+  initLights();
+  initCameraControl();
+  buildMicroscope();
+  initExplodeUI();
+  initOperateInteraction();
+  initEyepieceView();
+  bindUI();
+  bindKeyboard();
+
+  // 初始状态
+  applyTheme('dark', false);
+  applyFocusVisual();
+  applyStageVisual();
+  applyIrisVisual();
+  applyDiopterVisual();
+  applyIllumVisual();
+  updateSlideTexture();
+  noseState.angle = 0;
+  setMag(1, true);
+  syncMagUI();
+
+  // URL 参数钩子（用于验证与分享特定状态）
+  try {
+    const h = new URLSearchParams(location.hash.slice(1));
+    if (h.get('theme')) applyTheme(h.get('theme') === 'light' ? 'light' : 'dark', false);
+    if (h.get('spin') === '0') { APP.spinning = false; document.getElementById('btnSpin').textContent = '▶'; document.getElementById('btnSpin').classList.remove('on'); }
+    if (h.get('labels') === '0') { APP.labelsOn = false; document.getElementById('btnLabels').classList.remove('on'); }
+    if (h.get('mag')) setMag(parseInt(h.get('mag'), 10) || 0, true);
+    if (h.get('spec')) setSpecimen(h.get('spec'), true);
+    if (h.get('focus')) { APP.focusBase = clamp(parseFloat(h.get('focus')) || 5, 0, 10); applyFocusVisual(); }
+    if (h.get('iris')) { APP.iris = clamp(parseFloat(h.get('iris')) || 0.8, 0, 1); applyIrisVisual(); }
+    if (h.get('stage')) { APP.stageX = clamp(parseFloat(h.get('stage')) || 0, -22, 22); applyStageVisual(); }
+    if (h.get('explode')) setExplode(clamp(parseFloat(h.get('explode')) || 0, 0, 1), 1.2);
+    if (h.get('eyepiece') === '1') toggleEyepiece(true);
+    if (h.get('snap') === '1') { noseState.angle = noseState.target; noseState.vel = 0; }
+    if (h.get('dist') || h.get('phi') || h.get('theta')) {
+      if (h.get('dist')) camState.sph.radius = parseFloat(h.get('dist'));
+      if (h.get('phi')) camState.sph.phi = parseFloat(h.get('phi'));
+      if (h.get('theta')) camState.sph.theta = parseFloat(h.get('theta'));
+    }
+    if (h.get('probe')) {
+      const V = () => new THREE.Vector3();
+      const f = v => v.toArray().map(x => x.toFixed(1)).join(',');
+      const info = [];
+      info.push('slide pos=' + f(slideGroup.position) + ' world=' + f(slideGroup.getWorldPosition(V())));
+      info.push('slide vis=' + slideGroup.visible + ' kids=' + slideGroup.children.length);
+      info.push('specmap=' + (slideSpecimenPlane.material.map ? 'yes' : 'no') + ' op=' + slideSpecimenPlane.material.opacity.toFixed(2));
+      info.push('nose angle=' + noseState.angle.toFixed(3) + ' target=' + noseState.target.toFixed(3));
+      info.push('objs=' + objectiveWraps.map(o => o.wrap.getWorldPosition(V()).toArray().map(x => x.toFixed(0)).join('/')).join(' | '));
+      info.push('activeTip=' + f(objectiveWraps[APP.magIndex].wrap.localToWorld(V().set(0, -OBJECTIVES[APP.magIndex].len, 0))));
+      info.push('noseMount=' + f(noseMount.position));
+      const d = document.createElement('div');
+      d.id = 'probeOut';
+      d.textContent = info.join(' ;; ');
+      d.style.cssText = 'position:fixed;top:0;left:0;z-index:9999;background:#020;color:#fff;font-size:12px;padding:4px;max-width:90vw;white-space:pre-wrap;';
+      document.body.appendChild(d);
+    }
+  } catch (e) { /* 忽略参数错误 */ }
+
+  window.addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+  window.addEventListener('blur', () => { dragState.active = false; noseState.dragging = false; });
+
+  renderer.setAnimationLoop(animateLoop);
+}
+boot();

@@ -1,0 +1,4 @@
+# build artifacts
+dist/
+index_dom.html
+*_dom.html
